@@ -1,8 +1,5 @@
 package com.example.muarakala.ui.screen
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,18 +34,14 @@ import com.example.muarakala.model.Photo
 import com.example.muarakala.ui.theme.BorderStrokeGray
 import com.example.muarakala.ui.theme.CharcoalGray
 import com.example.muarakala.ui.theme.InterFontFamily
-import com.example.muarakala.ui.theme.JetBrainsMonoFontFamily
 import com.example.muarakala.ui.theme.MutedSilver
 import com.example.muarakala.ui.theme.ObsidianBlack
-import com.example.muarakala.ui.theme.PureWhite
 import com.example.muarakala.ui.widgets.MonochromeAlertBanner
 import com.example.muarakala.ui.widgets.MuaraKalaAmbientBackground
 import com.example.muarakala.ui.widgets.MuaraKalaTopBar
 import com.example.muarakala.ui.widgets.OutlineMonochromePillButton
 import com.example.muarakala.ui.widgets.PermanentBottomWatermarkOverlay
-import com.example.muarakala.ui.widgets.PhotoUploadConfirmationModal
 import com.example.muarakala.ui.widgets.SolidWhitePillButton
-import com.example.muarakala.util.Resource
 import com.example.muarakala.viewmodel.GalleryViewModel
 
 /**
@@ -60,9 +53,8 @@ import com.example.muarakala.viewmodel.GalleryViewModel
  *   1. Top primary solid white pill button: `"Download Photo"` (downloads the high-res watermarked
  *      photo from any guest to the user's phone).
  *   2. Bottom secondary `1.dp` white/silver outline pill button directly underneath: `"Upload Photo"`
- *      (launches Android `ActivityResultContracts.PickVisualMedia` to pick an existing photo from the phone,
- *      previews it with the `MuaraKala | Taken By [Current Guest]` watermark, and uploads it to the
- *      PostgreSQL database upon confirmation).
+ *      (opens Android's native share chooser to upload/post the watermarked photo to social media
+ *      such as Instagram, Facebook, WhatsApp, TikTok, X, etc.).
  * - STRICTLY NO delete button.
  */
 @Composable
@@ -74,7 +66,7 @@ fun FullScreenPhotoScreen(
 ) {
     val context = LocalContext.current
     val galleryState by galleryViewModel.uiState.collectAsStateWithLifecycle()
-    val canonicalCurrentGuest = currentGuestName.ifBlank { "Elena Vance" }
+    val canonicalCurrentGuest = currentGuestName.ifBlank { "Guest" }
 
     val activePhoto: Photo = galleryViewModel.findPhotoById(photoId)
         ?: galleryState.selectedLightboxPhoto
@@ -84,23 +76,10 @@ fun FullScreenPhotoScreen(
             eventId = galleryState.eventId,
             sessionId = null,
             guestName = canonicalCurrentGuest,
-            thumbUrl = "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=600&q=75",
-            fullUrl = "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=90",
-            createdAt = "2026-11-27 10:18"
+            thumbUrl = "",
+            fullUrl = "",
+            createdAt = ""
         )
-
-    // PickVisualMedia launcher for the secondary "Upload Photo" outline button
-    val pickVisualMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { pickedUri ->
-        if (pickedUri != null) {
-            galleryViewModel.stageDevicePickedUriForConfirmation(
-                context = context,
-                uri = pickedUri,
-                guestName = canonicalCurrentGuest
-            )
-        }
-    }
 
     val monochromeMatrix = ColorMatrix().apply { setToSaturation(0.18f) }
 
@@ -160,30 +139,14 @@ fun FullScreenPhotoScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // Top-left exposure timestamp badge inside frame
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(14.dp)
-                            .background(ObsidianBlack.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-                            .border(1.dp, BorderStrokeGray, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "HIGH-RES • ${activePhoto.createdAt}",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.2.sp,
-                            color = PureWhite
+                    // Only overlay Compose watermark if the image file doesn't already have it burned in
+                    if (!activePhoto.fullUrl.contains("muarakala_")) {
+                        PermanentBottomWatermarkOverlay(
+                            guestName = activePhoto.guestName,
+                            compact = false,
+                            modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
-
-                    // Permanent bottom watermark: "MuaraKala | Taken By [Username]"
-                    PermanentBottomWatermarkOverlay(
-                        guestName = activePhoto.guestName,
-                        compact = false,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
                 }
 
                 val statusMessage = galleryState.downloadStatusMessage
@@ -217,44 +180,21 @@ fun FullScreenPhotoScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // 2. Bottom secondary 1.dp white/silver outline pill button directly underneath: "Upload Photo"
+                // 2. Bottom secondary 1.dp white/silver outline pill button directly underneath:
+                // "Upload Photo" -> Shares/uploads the photo to social media (Instagram, Facebook, etc.)
                 OutlineMonochromePillButton(
                     text = "Upload Photo",
-                    leadingIcon = Icons.Outlined.FileUpload,
+                    leadingIcon = Icons.Outlined.Share,
+                    enabled = !galleryState.isSharingToSocial,
                     onClick = {
                         galleryViewModel.clearStatusBanner()
-                        pickVisualMediaLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        galleryViewModel.sharePhotoToSocialMedia(
+                            context = context,
+                            photo = activePhoto
                         )
                     }
                 )
             }
-        }
-
-        // Confirmation Modal when an existing photo is picked from the device via "Upload Photo"
-        val stagedPreview = galleryState.pendingWatermarkedPreview
-        if (stagedPreview != null) {
-            PhotoUploadConfirmationModal(
-                watermarkedPreviewBitmap = stagedPreview,
-                guestName = canonicalCurrentGuest,
-                isUploading = galleryState.uploadState is Resource.Loading,
-                promptMessage = "Upload this device photo to MuaraKala with watermark \"MuaraKala | Taken By $canonicalCurrentGuest\"?",
-                confirmButtonText = "Yes, Upload & Save",
-                discardButtonText = "Cancel",
-                onConfirmUpload = {
-                    galleryViewModel.confirmUploadAndSaveStagedPhoto(
-                        context = context,
-                        guestName = canonicalCurrentGuest,
-                        saveToDeviceGallery = true,
-                        onComplete = { uploadedPhoto ->
-                            galleryViewModel.selectPhotoForLightbox(uploadedPhoto)
-                        }
-                    )
-                },
-                onDiscard = {
-                    galleryViewModel.discardStagedPhoto()
-                }
-            )
         }
     }
 }
