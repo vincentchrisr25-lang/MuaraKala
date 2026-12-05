@@ -140,12 +140,14 @@ fun MasonryWatermarkedPhotoCard(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Permanent bottom watermark: "MuaraKala | Taken By [Username]"
-        PermanentBottomWatermarkOverlay(
-            guestName = photo.guestName,
-            compact = true,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        // Only overlay Compose watermark if the thumbnail file doesn't already have it burned in
+        if (!photo.thumbUrl.contains("muarakala_")) {
+            PermanentBottomWatermarkOverlay(
+                guestName = photo.guestName,
+                compact = true,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
 
         // Screen 13 Admin Moderation ONLY: Circular dark translucent Delete (Trash Can) icon button on top-right
         if (showAdminDeleteOnlyButton && onAdminDeleteClick != null) {
@@ -171,7 +173,7 @@ fun MasonryWatermarkedPhotoCard(
 }
 
 /**
- * Dark Overlay Upload Confirmation Modal shown immediately after taking or picking a photo:
+ * Dark Overlay Upload Confirmation Modal shown immediately after taking a photo:
  * Shows the captured photo preview with the bottom watermark `MuaraKala | Taken By [Guest Name]`
  * already rendered, asking: `"Upload this photo to MuaraKala? It will also be saved to your device."`
  */
@@ -206,7 +208,7 @@ fun PhotoUploadConfirmationModal(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Preview of captured photo with permanent bottom watermark already burned
+                // Preview of captured photo with permanent bottom watermark already burned into watermarkedPreviewBitmap
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,15 +219,9 @@ fun PhotoUploadConfirmationModal(
                 ) {
                     Image(
                         bitmap = watermarkedPreviewBitmap.asImageBitmap(),
-                        contentDescription = "Watermarked Preview",
+                        contentDescription = "Watermarked Preview by $guestName",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                    )
-
-                    PermanentBottomWatermarkOverlay(
-                        guestName = guestName,
-                        compact = false,
-                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
 
@@ -317,11 +313,13 @@ fun AdminDeletePhotoConfirmationModal(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                PermanentBottomWatermarkOverlay(
-                    guestName = photo.guestName,
-                    compact = true,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                if (!photo.thumbUrl.contains("muarakala_")) {
+                    PermanentBottomWatermarkOverlay(
+                        guestName = photo.guestName,
+                        compact = true,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))

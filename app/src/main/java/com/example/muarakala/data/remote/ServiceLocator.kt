@@ -44,8 +44,7 @@ import java.util.concurrent.TimeUnit
  */
 object ServiceLocator {
 
-    private const val BASE_URL = "https://api.muarakala.postgresql.local/"
-
+    private const val BASE_URL = "http://127.0.0.1:3000/"
     @Volatile
     var adminBearerToken: String? = null
 

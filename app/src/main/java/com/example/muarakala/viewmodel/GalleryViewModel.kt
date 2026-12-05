@@ -1,6 +1,7 @@
 package com.example.muarakala.viewmodel
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -24,8 +25,8 @@ import kotlinx.coroutines.launch
  * - Lazy-loaded staggered gallery pagination (`page`, `limit`, `hasMore`)
  * - Guest name search bar filtering (`searchQuery`)
  * - Time-based session filter chips (`selectedSessionId` — null means "All Moments")
- * - CameraX & device-picked photo watermarking, MediaStore saving, and Multipart upload to PostgreSQL
- * - Full-resolution photo downloading to MediaStore
+ * - CameraX photo watermarking, MediaStore saving, and Multipart upload to PostgreSQL
+ * - Full-resolution photo downloading to MediaStore & uploading/sharing to Social Media (Instagram, Facebook, etc.)
  */
 data class GalleryUiState(
     val eventId: String = "",
@@ -39,14 +40,15 @@ data class GalleryUiState(
     val isInitialLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
-    // Camera / Device Pick Preview & Upload Modal State
+    // Camera Preview & Upload Modal State
     val pendingRawBitmap: Bitmap? = null,
     val pendingWatermarkedPreview: Bitmap? = null,
     val uploadState: Resource<Photo> = Resource.Idle,
-    // Full-screen Lightbox & Download State
+    // Full-screen Lightbox, Download & Social Media Share State
     val selectedLightboxPhoto: Photo? = null,
     val downloadStatusMessage: String? = null,
-    val isDownloading: Boolean = false
+    val isDownloading: Boolean = false,
+    val isSharingToSocial: Boolean = false
 )
 
 class GalleryViewModel(
@@ -193,7 +195,7 @@ class GalleryViewModel(
     }
 
     /**
-     * Prepares a newly captured or device-picked photo for the dark confirmation modal
+     * Prepares a newly captured photo for the dark confirmation modal
      * with the permanent watermark `"MuaraKala | Taken By [Guest Name]"` rendered in the preview.
      */
     fun stageCapturedPhotoForConfirmation(rawBitmap: Bitmap, guestName: String) {
@@ -204,17 +206,6 @@ class GalleryViewModel(
                 pendingWatermarkedPreview = previewWatermarked,
                 uploadState = Resource.Idle
             )
-        }
-    }
-
-    /**
-     * Stages an existing photo picked from the user's phone via `PickVisualMedia` on `FullScreenPhotoScreen`.
-     */
-    fun stageDevicePickedUriForConfirmation(context: Context, uri: Uri, guestName: String) {
-        viewModelScope.launch {
-            val decoded = ImageProcessor.decodeBitmapFromUri(context, uri)
-                ?: ImageProcessor.createFallbackEditorialBitmap(guestName)
-            stageCapturedPhotoForConfirmation(decoded, guestName)
         }
     }
 
@@ -246,7 +237,7 @@ class GalleryViewModel(
     ) {
         val raw = _uiState.value.pendingRawBitmap ?: return
         val eventId = _uiState.value.eventId
-        val canonicalGuest = guestName.ifBlank { "Elena Vance" }
+        val canonicalGuest = guestName.ifBlank { "Guest" }
 
         _uiState.update { it.copy(uploadState = Resource.Loading) }
 
@@ -330,6 +321,42 @@ class GalleryViewModel(
                         "Saved photo copy to device storage."
                     }
                 )
+            }
+        }
+    }
+
+    /**
+     * Prepares the watermarked high-resolution photo in MediaStore and launches Android's
+     * system share sheet (`Intent.ACTION_SEND`) so the user can upload/share the photo directly
+     * to Instagram, Facebook, WhatsApp, X, TikTok, or any other social media app.
+     */
+    fun sharePhotoToSocialMedia(context: Context, photo: Photo) {
+        if (_uiState.value.isSharingToSocial) return
+        _uiState.update { it.copy(isSharingToSocial = true, downloadStatusMessage = null) }
+
+        viewModelScope.launch {
+            val shareUri: Uri? = ImageProcessor.downloadAndSaveWatermarkedPhoto(
+                context = context,
+                imageUrl = photo.fullUrl,
+                guestName = photo.guestName
+            )
+            _uiState.update { it.copy(isSharingToSocial = false) }
+
+            if (shareUri != null) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                    putExtra(Intent.EXTRA_TEXT, "MuaraKala | Taken By ${photo.guestName}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, "Upload Photo to Social Media").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            } else {
+                _uiState.update {
+                    it.copy(downloadStatusMessage = "Unable to prepare photo for social media upload.")
+                }
             }
         }
     }

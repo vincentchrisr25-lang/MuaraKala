@@ -167,24 +167,6 @@ object ImageProcessor {
         // Draw main watermark text aligned left
         canvas.drawText(watermarkText, horizontalPadding, barBaselineY, textPaint)
 
-        // Draw camera telemetry micro-label on the right
-        val telemetryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(180, 200, 200, 205)
-            textSize = (textSizePx * 0.62f).coerceAtLeast(14f)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            letterSpacing = 0.1f
-        }
-        val telemetryText = "35MM • ARCHIVE"
-        val telemetryWidth = telemetryPaint.measureText(telemetryText)
-        if (horizontalPadding + textBounds.width() + 24f < width - horizontalPadding - telemetryWidth) {
-            canvas.drawText(
-                telemetryText,
-                width - horizontalPadding - telemetryWidth,
-                barBaselineY,
-                telemetryPaint
-            )
-        }
-
         return result
     }
 
